@@ -1,4 +1,34 @@
 <!DOCTYPE html><html lang="en"><head>
+  <script>
+  (function() {
+    const PROXY_PREFIX = "/gd-proxy/";
+    const TARGET_DOMAINS = ["boomlings.com", "ngfiles.com", "newgrounds.com"];
+
+    function rewriteUrl(url) {
+      if (typeof url === "string" && TARGET_DOMAINS.some(domain => url.includes(domain))) {
+        const secureUrl = url.replace("http://", "https://");
+        return PROXY_PREFIX + encodeURIComponent(secureUrl);
+      }
+      return url;
+    }
+
+    const origFetch = window.fetch;
+    window.fetch = function(input, init) {
+      if (typeof input === "string") {
+        input = rewriteUrl(input);
+      } else if (input instanceof Request) {
+        input = new Request(rewriteUrl(input.url), input);
+      }
+      return origFetch.call(this, input, init);
+    };
+
+    const origOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function(method, url, ...rest) {
+      return origOpen.call(this, method, rewriteUrl(url), ...rest);
+    };
+  })();
+</script>
+
 
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="preconnect" href="https://cdn.jsdelivr.net"><link rel="preconnect" href="https://raw.githubusercontent.com"><script async src="https://www.googletagmanager.com/gtag/js?id=G-8K9SYB8360"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-8K9SYB8360');</script><base href="https://cdn.jsdelivr.net/gh/Ale7208/geometry-dash-wasm/">
 <script>
