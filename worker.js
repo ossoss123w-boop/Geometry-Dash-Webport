@@ -18,35 +18,77 @@ export default {
         return new Response("Missing url parameter", { status: 400 });
       }
 
-      const cleanHeaders = new Headers();
-      cleanHeaders.set("User-Agent", "");
-      if (request.headers.has("Content-Type")) {
-        cleanHeaders.set("Content-Type", request.headers.get("Content-Type"));
-      } else if (request.method === "POST") {
-        cleanHeaders.set("Content-Type", "application/x-www-form-urlencoded");
-      }
+      const method = request.method;
+      const bodyBuffer = method === "POST" ? await request.arrayBuffer() : null;
+      const contentType = request.headers.get("Content-Type") || "application/x-www-form-urlencoded";
 
-      try {
-        const proxyResponse = await fetch(targetUrl, {
-          method: request.method,
-          headers: cleanHeaders,
-          body: request.method === "POST" ? await request.arrayBuffer() : null,
-        });
+      const makeHeaders = () => {
+        const h = new Headers();
+        h.set("User-Agent", "");
+        h.set("Accept", "*/*");
+        h.set("Origin", "https://gd-webport.pages.dev");
+        h.set("Referer", "https://gd-webport.pages.dev/");
+        if (method === "POST") h.set("Content-Type", contentType);
+        return h;
+      };
 
-        const responseHeaders = new Headers(proxyResponse.headers);
-        responseHeaders.set("Access-Control-Allow-Origin", "*");
-        responseHeaders.delete("Content-Security-Policy");
+      // Intentar primero el relay del port y, si falla o tarda >2.5s, usar puente hacia boomlings.com
+      const candidates = [
+        { url: targetUrl, timeout: 2500 }
+      ];
 
-        return new Response(proxyResponse.body, {
-          status: proxyResponse.status,
-          headers: responseHeaders,
-        });
-      } catch (err) {
-        return new Response("Proxy Error: " + err.message, {
-          status: 502,
-          headers: { "Access-Control-Allow-Origin": "*" },
+      if (targetUrl.includes("/database/")) {
+        const dbPath = targetUrl.substring(targetUrl.indexOf("/database/"));
+        const officialUrl = "https://www.boomlings.com" + dbPath;
+        candidates.push({
+          url: "https://corsproxy.io/?" + encodeURIComponent(officialUrl),
+          timeout: 2200
         });
       }
+
+      for (const attempt of candidates) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), attempt.timeout);
+
+          const res = await fetch(attempt.url, {
+            method,
+            headers: makeHeaders(),
+            body: bodyBuffer,
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+
+          if (res.ok) {
+            if (targetUrl.includes("/database/")) {
+              const text = await res.text();
+              if (text && text.trim() !== "-1") {
+                return new Response(text, {
+                  status: 200,
+                  headers: {
+                    "Content-Type": "text/plain; charset=utf-8",
+                    "Access-Control-Allow-Origin": "*",
+                  },
+                });
+              }
+            } else {
+              const outHeaders = new Headers(res.headers);
+              outHeaders.set("Access-Control-Allow-Origin", "*");
+              return new Response(res.body, {
+                status: res.status,
+                headers: outHeaders,
+              });
+            }
+          }
+        } catch (e) {
+          // Si expira el tiempo o falla la conexión, pasa al siguiente intento
+        }
+      }
+
+      return new Response("-1", {
+        status: 502,
+        headers: { "Access-Control-Allow-Origin": "*" },
+      });
     }
 
     return env.ASSETS.fetch(request);
