@@ -1,3 +1,8 @@
+// Puedes añadir o cambiar aquí la URL base de cualquier GDPS 2.2 activo (sin /database al final)
+const GDPS_SERVERS = [
+  "https://ps.fhgdps.com/gdps22",
+];
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -22,47 +27,30 @@ export default {
       const bodyBuffer = method === "POST" ? await request.arrayBuffer() : null;
       const contentType = request.headers.get("Content-Type") || "application/x-www-form-urlencoded";
 
-      const makeHeaders = () => {
-        const h = new Headers();
-        h.set("User-Agent", "");
-        h.set("Accept", "*/*");
-        h.set("Origin", "https://gd-webport.pages.dev");
-        h.set("Referer", "https://gd-webport.pages.dev/");
-        if (method === "POST") h.set("Content-Type", contentType);
-        return h;
-      };
-
-      // Intentar primero el relay del port y, si falla o tarda >2.5s, usar puente hacia boomlings.com
-      const candidates = [
-        { url: targetUrl, timeout: 2500 }
-      ];
-
-      if (targetUrl.includes("/database/")) {
-        const dbPath = targetUrl.substring(targetUrl.indexOf("/database/"));
-        const officialUrl = "https://www.boomlings.com" + dbPath;
-        candidates.push({
-          url: "https://corsproxy.io/?" + encodeURIComponent(officialUrl),
-          timeout: 2200
-        });
+      const cleanHeaders = new Headers();
+      cleanHeaders.set("User-Agent", "");
+      if (method === "POST") {
+        cleanHeaders.set("Content-Type", contentType);
       }
 
-      for (const attempt of candidates) {
-        try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), attempt.timeout);
+      // 1. Si es una petición de niveles/datos (/database/), redirigir al GDPS
+      if (targetUrl.includes("/database/")) {
+        const dbPath = targetUrl.substring(targetUrl.indexOf("/database/"));
 
-          const res = await fetch(attempt.url, {
-            method,
-            headers: makeHeaders(),
-            body: bodyBuffer,
-            signal: controller.signal,
-          });
-          clearTimeout(timer);
+        for (const serverBase of GDPS_SERVERS) {
+          const gdpsUrl = serverBase.replace(/\/$/, "") + dbPath;
+          try {
+            const res = await fetch(gdpsUrl, {
+              method,
+              headers: cleanHeaders,
+              body: bodyBuffer,
+            });
 
-          if (res.ok) {
-            if (targetUrl.includes("/database/")) {
+            if (res.ok) {
               const text = await res.text();
-              if (text && text.trim() !== "-1") {
+              const trimmed = text.trim();
+              // Validar que el GDPS devuelva datos reales y no error (-1) ni una web HTML
+              if (trimmed && trimmed !== "-1" && !trimmed.startsWith("<")) {
                 return new Response(text, {
                   status: 200,
                   headers: {
@@ -71,24 +59,41 @@ export default {
                   },
                 });
               }
-            } else {
-              const outHeaders = new Headers(res.headers);
-              outHeaders.set("Access-Control-Allow-Origin", "*");
-              return new Response(res.body, {
-                status: res.status,
-                headers: outHeaders,
-              });
             }
+          } catch (e) {
+            // Probar el siguiente servidor de la lista si este falla
           }
-        } catch (e) {
-          // Si expira el tiempo o falla la conexión, pasa al siguiente intento
         }
+
+        // Devolver -1 con estado 200 para que el juego no se quede colgado
+        return new Response("-1", {
+          status: 200,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Access-Control-Allow-Origin": "*",
+          },
+        });
       }
 
-      return new Response("-1", {
-        status: 502,
-        headers: { "Access-Control-Allow-Origin": "*" },
-      });
+      // 2. Si es descarga de canciones (Newgrounds / audio), reenviar directo con CORS
+      try {
+        const mediaRes = await fetch(targetUrl, {
+          method,
+          headers: cleanHeaders,
+          body: bodyBuffer,
+        });
+        const outHeaders = new Headers(mediaRes.headers);
+        outHeaders.set("Access-Control-Allow-Origin", "*");
+        return new Response(mediaRes.body, {
+          status: mediaRes.status,
+          headers: outHeaders,
+        });
+      } catch (err) {
+        return new Response("Proxy Error: " + err.message, {
+          status: 502,
+          headers: { "Access-Control-Allow-Origin": "*" },
+        });
+      }
     }
 
     return env.ASSETS.fetch(request);
