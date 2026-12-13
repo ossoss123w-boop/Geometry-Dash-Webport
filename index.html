@@ -7,14 +7,18 @@
       });
     }
 
-    const PROXY_ENDPOINT = window.location.origin + "/gd-proxy?url=";
+    const PROXY_ENDPOINT = "http://localhost:8765/?url=";
     const SKIP_DOMAINS = ["jsdelivr.net", "githubusercontent.com", "googletagmanager.com", "google-analytics.com"];
 
     function rewriteUrl(url) {
       if (typeof url !== "string") return url;
       if (url.startsWith("http://") || url.startsWith("https://")) {
-        if (!url.startsWith(window.location.origin) && !SKIP_DOMAINS.some(d => url.includes(d))) {
-          return PROXY_ENDPOINT + encodeURIComponent(url);
+        if (!url.startsWith(window.location.origin) && !url.startsWith("http://localhost") && !SKIP_DOMAINS.some(d => url.includes(d))) {
+          let target = url;
+          if (target.includes("boomlings") && target.includes("/database/")) {
+            target = "https://www.boomlings.com" + target.substring(target.indexOf("/database/"));
+          }
+          return PROXY_ENDPOINT + encodeURIComponent(target);
         }
       }
       return url;
@@ -39,6 +43,7 @@
     };
   })();
 </script>
+
 
 
 
