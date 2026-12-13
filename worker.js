@@ -13,15 +13,9 @@ export default {
         });
       }
 
-      let targetUrl = url.searchParams.get("url");
+      const targetUrl = url.searchParams.get("url");
       if (!targetUrl) {
         return new Response("Missing url parameter", { status: 400 });
-      }
-
-      // Redirigir cualquier espejo o subdominio de boomlings al servidor oficial
-      if (targetUrl.includes("boomlings") && targetUrl.includes("/database/")) {
-        const dbPath = targetUrl.substring(targetUrl.indexOf("/database/"));
-        targetUrl = "https://www.boomlings.com" + dbPath;
       }
 
       const cleanHeaders = new Headers();
