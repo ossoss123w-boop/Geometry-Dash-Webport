@@ -1,13 +1,21 @@
 <!DOCTYPE html><html lang="en"><head>
-  <script>
+<script>
   (function() {
-    const PROXY_PREFIX = "/gd-proxy/";
-    const TARGET_DOMAINS = ["boomlings.com", "ngfiles.com", "newgrounds.com"];
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        regs.forEach(function(reg) { reg.unregister(); });
+      });
+    }
+
+    const PROXY_ENDPOINT = window.location.origin + "/gd-proxy?url=";
+    const SKIP_DOMAINS = ["jsdelivr.net", "githubusercontent.com", "googletagmanager.com", "google-analytics.com"];
 
     function rewriteUrl(url) {
-      if (typeof url === "string" && TARGET_DOMAINS.some(domain => url.includes(domain))) {
-        const secureUrl = url.replace("http://", "https://");
-        return PROXY_PREFIX + encodeURIComponent(secureUrl);
+      if (typeof url !== "string") return url;
+      if (url.startsWith("http://") || url.startsWith("https://")) {
+        if (!url.startsWith(window.location.origin) && !SKIP_DOMAINS.some(d => url.includes(d))) {
+          return PROXY_ENDPOINT + encodeURIComponent(url);
+        }
       }
       return url;
     }
@@ -17,7 +25,10 @@
       if (typeof input === "string") {
         input = rewriteUrl(input);
       } else if (input instanceof Request) {
-        input = new Request(rewriteUrl(input.url), input);
+        const newUrl = rewriteUrl(input.url);
+        if (newUrl !== input.url) {
+          input = new Request(newUrl, input);
+        }
       }
       return origFetch.call(this, input, init);
     };
@@ -28,6 +39,8 @@
     };
   })();
 </script>
+
+
 
 
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="preconnect" href="https://cdn.jsdelivr.net"><link rel="preconnect" href="https://raw.githubusercontent.com"><script async src="https://www.googletagmanager.com/gtag/js?id=G-8K9SYB8360"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-8K9SYB8360');</script><base href="https://cdn.jsdelivr.net/gh/Ale7208/geometry-dash-wasm/">
