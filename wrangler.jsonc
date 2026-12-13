@@ -1,6 +1,6 @@
 {
   "name": "geometry-dash-webport",
-  "main": "_worker.js",
+  "main": "worker.js",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./",
